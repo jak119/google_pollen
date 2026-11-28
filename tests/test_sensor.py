@@ -1,7 +1,5 @@
 """Test the Google Pollen sensor platform."""
 
-
-
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er
 

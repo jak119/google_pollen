@@ -92,9 +92,7 @@ def _per_type_sensors() -> tuple[PollenSensorEntityDescription, ...]:
     return tuple(sensors)
 
 
-POLLEN_SENSOR_TYPES: tuple[PollenSensorEntityDescription, ...] = (
-    *_per_type_sensors(),
-)
+POLLEN_SENSOR_TYPES: tuple[PollenSensorEntityDescription, ...] = (*_per_type_sensors(),)
 
 
 async def async_setup_entry(
