@@ -33,5 +33,11 @@ jobs:
       - name: Install dependencies
         run: pip install ".[test]"
 
+      - name: Check formatting
+        run: python -m ruff format --check
+
+      - name: Check types
+        run: mypy custom_components/google_pollen
+
       - name: Run tests
         run: pytest tests/

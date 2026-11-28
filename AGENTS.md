@@ -34,6 +34,8 @@ pyproject.toml                    # Project config, linting, type checking
 - **Type checking**: MyPy (`mypy custom_components/google_pollen`)
 - **Testing**: pytest
 
+Before considering work complete, run Ruff lint and format checks and fix their findings.
+
 Prefer fixing the underlying issue over adding `# type: ignore` or `# noqa` suppressions.
 
 ## Development commands
@@ -50,7 +52,8 @@ pytest tests/test_config_flow.py -v
 
 # Lint and format
 python -m ruff check --fix custom_components/
-python -m ruff format custom_components/
+python -m ruff format
+python -m ruff format --check
 
 # Type check
 mypy custom_components/google_pollen

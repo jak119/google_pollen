@@ -1,7 +1,5 @@
 """Test the Google Pollen integration init."""
 
-
-
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.const import CONF_API_KEY
 from homeassistant.core import HomeAssistant
