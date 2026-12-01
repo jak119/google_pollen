@@ -27,12 +27,6 @@ PARALLEL_UPDATES = 0
 _POLLEN_TYPES = ("tree", "grass", "weed")
 
 
-def _exists_fn(
-    pollen_type: str,
-) -> Callable[[PollenCurrentConditionsData], bool]:
-    return lambda x: pollen_type in x.types
-
-
 def _value_fn(
     pollen_type: str, field: str
 ) -> Callable[[PollenCurrentConditionsData], StateType]:
@@ -43,7 +37,6 @@ def _value_fn(
 class PollenSensorEntityDescription(SensorEntityDescription):
     """Describes Pollen sensor entity."""
 
-    exists_fn: Callable[[PollenCurrentConditionsData], bool] = lambda _: True
     value_fn: Callable[[PollenCurrentConditionsData], StateType]
 
 
@@ -57,34 +50,29 @@ def _per_type_sensors() -> tuple[PollenSensorEntityDescription, ...]:
                     key=f"{pollen_type}_pollen_index",
                     translation_key=f"{pollen_type}_pollen_index",
                     state_class=SensorStateClass.MEASUREMENT,
-                    exists_fn=_exists_fn(pollen_type),
                     value_fn=_value_fn(pollen_type, "value"),
                 ),
                 PollenSensorEntityDescription(
                     key=f"{pollen_type}_pollen_category",
                     translation_key=f"{pollen_type}_pollen_category",
-                    exists_fn=_exists_fn(pollen_type),
                     value_fn=_value_fn(pollen_type, "category"),
                 ),
                 PollenSensorEntityDescription(
                     key=f"{pollen_type}_pollen_index_description",
                     translation_key=f"{pollen_type}_pollen_index_description",
                     entity_registry_enabled_default=False,
-                    exists_fn=_exists_fn(pollen_type),
                     value_fn=_value_fn(pollen_type, "index_description"),
                 ),
                 PollenSensorEntityDescription(
                     key=f"{pollen_type}_pollen_color",
                     translation_key=f"{pollen_type}_pollen_color",
                     entity_registry_enabled_default=False,
-                    exists_fn=_exists_fn(pollen_type),
                     value_fn=_value_fn(pollen_type, "color"),
                 ),
                 PollenSensorEntityDescription(
                     key=f"{pollen_type}_pollen_health_recommendations",
                     translation_key=f"{pollen_type}_pollen_health_recommendations",
                     entity_registry_enabled_default=False,
-                    exists_fn=_exists_fn(pollen_type),
                     value_fn=_value_fn(pollen_type, "health_recommendations"),
                 ),
             ]
@@ -110,7 +98,6 @@ async def async_setup_entry(
             (
                 PollenSensorEntity(coordinator, description, subentry_id, subentry)
                 for description in POLLEN_SENSOR_TYPES
-                if description.exists_fn(coordinator.data)
             ),
             config_subentry_id=subentry_id,
         )

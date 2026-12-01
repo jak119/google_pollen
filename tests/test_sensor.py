@@ -1,5 +1,7 @@
 """Test the Google Pollen sensor platform."""
 
+import pytest
+from homeassistant.const import STATE_UNKNOWN
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er
 
@@ -51,37 +53,74 @@ async def test_sensor_setup(
             assert state.state == "Low"
 
 
+@pytest.mark.parametrize("initial_types", [{}, {"tree": {"value": 4}}])
 async def test_sensor_missing_data(
     hass: HomeAssistant,
     mock_google_pollen_api_class,
     mock_config_entry_data,
     mock_subentry_data,
+    initial_types: dict,
 ) -> None:
-    """Test sensors handle missing data gracefully."""
+    """Sensors for missing types are registered and update on later refreshes."""
     from custom_components.google_pollen.google_pollen_api import (
         PollenCurrentConditionsData,
     )
     from tests.conftest import create_mock_entry_with_subentry
 
-    # Mock API with minimal data - need to modify the class-level mock
+    complete_data = (
+        mock_google_pollen_api_class.async_get_current_conditions.return_value
+    )
     mock_google_pollen_api_class.async_get_current_conditions.return_value = (
-        PollenCurrentConditionsData(
-            types={},
-        )
+        PollenCurrentConditionsData(types=initial_types)
     )
 
-    config_entry, _ = create_mock_entry_with_subentry(
+    config_entry, subentry_id = create_mock_entry_with_subentry(
         hass, mock_config_entry_data, mock_subentry_data
     )
 
     assert await hass.config_entries.async_setup(config_entry.entry_id)
     await hass.async_block_till_done()
 
-    # Check that no sensors were created without type-specific data
     entity_registry = er.async_get(hass)
     entities = er.async_entries_for_config_entry(entity_registry, config_entry.entry_id)
+    assert len(entities) == 15
+    assert sum(not entity.disabled for entity in entities) == 6
+    assert all(entity.config_subentry_id == subentry_id for entity in entities)
+    assert len({entity.device_id for entity in entities}) == 1
+    assert all(entity.device_id is not None for entity in entities)
+    weed_index = next(
+        entity
+        for entity in entities
+        if entity.unique_id.startswith("weed_pollen_index_")
+    )
+    assert weed_index.unique_id == "weed_pollen_index_37.7749_-122.4194"
+    assert not weed_index.disabled
+    assert hass.states.get(weed_index.entity_id).state == STATE_UNKNOWN
 
-    assert not entities
+    mock_google_pollen_api_class.async_get_current_conditions.return_value = (
+        complete_data
+    )
+    coordinator = config_entry.runtime_data.subentries_runtime_data[subentry_id]
+    await coordinator.async_refresh()
+    await hass.async_block_till_done()
+
+    assert hass.states.get(weed_index.entity_id).state == "1"
+    assert (
+        len(er.async_entries_for_config_entry(entity_registry, config_entry.entry_id))
+        == 15
+    )
+
+    mock_google_pollen_api_class.async_get_current_conditions.return_value = (
+        PollenCurrentConditionsData(types={})
+    )
+    await coordinator.async_refresh()
+    await hass.async_block_till_done()
+
+    assert hass.states.get(weed_index.entity_id).state == STATE_UNKNOWN
+    assert (
+        len(er.async_entries_for_config_entry(entity_registry, config_entry.entry_id))
+        == 15
+    )
 
 
 async def test_sensor_attributes(
