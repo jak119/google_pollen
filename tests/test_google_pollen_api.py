@@ -1,5 +1,6 @@
 """Test the Google Pollen API client."""
 
+from typing import Any
 from unittest.mock import AsyncMock, MagicMock
 
 import aiohttp
@@ -233,3 +234,207 @@ async def test_api_empty_response(mock_session):
     result = await api.async_get_current_conditions(37.7749, -122.4194)
 
     assert result.types == {}
+
+
+@pytest.mark.parametrize(
+    ("response", "field"),
+    [
+        (None, "object"),
+        ([], "object"),
+        ("secret_response_body", "object"),
+        ({"dailyInfo": None}, "dailyInfo"),
+        ({"dailyInfo": {}}, "dailyInfo"),
+        ({"dailyInfo": [None]}, "dailyInfo"),
+        ({"dailyInfo": [{}, None]}, "dailyInfo"),
+        ({"dailyInfo": [{"pollenTypeInfo": None}]}, "pollenTypeInfo"),
+        ({"dailyInfo": [{"pollenTypeInfo": {}}]}, "pollenTypeInfo"),
+        ({"dailyInfo": [{"pollenTypeInfo": [None]}]}, "pollen entry"),
+        ({"dailyInfo": [{"pollenTypeInfo": [{"code": []}]}]}, "pollen code"),
+        (
+            {"dailyInfo": [{"pollenTypeInfo": [{"code": "TREE", "indexInfo": []}]}]},
+            "indexInfo",
+        ),
+        (
+            {"dailyInfo": [{"pollenTypeInfo": [{"code": "TREE", "indexInfo": None}]}]},
+            "indexInfo",
+        ),
+        (
+            {
+                "dailyInfo": [
+                    {"pollenTypeInfo": [{"code": "TREE", "indexInfo": {"value": []}}]}
+                ]
+            },
+            "index value",
+        ),
+        (
+            {
+                "dailyInfo": [
+                    {
+                        "pollenTypeInfo": [
+                            {"code": "TREE", "indexInfo": {"category": {}}}
+                        ]
+                    }
+                ]
+            },
+            "category",
+        ),
+        (
+            {
+                "dailyInfo": [
+                    {
+                        "pollenTypeInfo": [
+                            {"code": "TREE", "indexInfo": {"indexDescription": []}}
+                        ]
+                    }
+                ]
+            },
+            "description",
+        ),
+        (
+            {
+                "dailyInfo": [
+                    {"pollenTypeInfo": [{"code": "TREE", "indexInfo": {"color": []}}]}
+                ]
+            },
+            "color",
+        ),
+        (
+            {
+                "dailyInfo": [
+                    {
+                        "pollenTypeInfo": [
+                            {"code": "TREE", "indexInfo": {"color": {"red": "bad"}}}
+                        ]
+                    }
+                ]
+            },
+            "color",
+        ),
+        (
+            {
+                "dailyInfo": [
+                    {
+                        "pollenTypeInfo": [
+                            {
+                                "code": "TREE",
+                                "indexInfo": {"color": {"red": float("nan")}},
+                            }
+                        ]
+                    }
+                ]
+            },
+            "color",
+        ),
+        (
+            {
+                "dailyInfo": [
+                    {
+                        "pollenTypeInfo": [
+                            {"code": "TREE", "healthRecommendations": "bad"}
+                        ]
+                    }
+                ]
+            },
+            "healthRecommendations",
+        ),
+        (
+            {
+                "dailyInfo": [
+                    {
+                        "pollenTypeInfo": [
+                            {"code": "TREE", "healthRecommendations": ["ok", None]}
+                        ]
+                    }
+                ]
+            },
+            "healthRecommendations",
+        ),
+    ],
+)
+async def test_api_rejects_malformed_response(
+    mock_session: MagicMock, response: Any, field: str
+) -> None:
+    """Malformed response fields raise a safe client error."""
+    api = GooglePollenApi(mock_session, "secret_api_key")
+    _setup_mock_session(mock_session, response)
+
+    with pytest.raises(GooglePollenApiError, match=field) as raised:
+        await api.async_get_current_conditions(37.7749, -122.4194)
+
+    assert "secret_api_key" not in str(raised.value)
+    assert "secret_response_body" not in str(raised.value)
+
+
+async def test_api_invalid_success_json(mock_session: MagicMock) -> None:
+    """Invalid JSON is converted to a safe client error."""
+    api = GooglePollenApi(mock_session, "secret_api_key")
+    response = _setup_mock_session(mock_session, {})
+    response.json.side_effect = ValueError("secret_response_body secret_api_key")
+
+    with pytest.raises(GooglePollenApiError) as raised:
+        await api.async_get_current_conditions(37.7749, -122.4194)
+
+    assert "secret_api_key" not in str(raised.value)
+    assert "secret_response_body" not in str(raised.value)
+
+
+async def test_api_malformed_auth_reason(mock_session: MagicMock) -> None:
+    """An invalid error reason does not cause a raw exception."""
+    api = GooglePollenApi(mock_session, "secret_api_key")
+    response = _setup_mock_session(
+        mock_session, {"error": {"details": [{"reason": []}]}}
+    )
+    response.status = 403
+    response.raise_for_status.side_effect = aiohttp.ClientResponseError(
+        request_info=MagicMock(), history=(), status=403
+    )
+
+    with pytest.raises(GooglePollenApiError, match="HTTP error 403") as raised:
+        await api.async_get_current_conditions(37.7749, -122.4194)
+    assert not isinstance(raised.value, GooglePollenAuthError)
+
+
+async def test_api_valid_optional_fields(mock_session: MagicMock) -> None:
+    """Valid optional data and unknown pollen codes retain their behavior."""
+    api = GooglePollenApi(mock_session, "test_api_key")
+    _setup_mock_session(
+        mock_session,
+        {
+            "dailyInfo": [
+                {
+                    "pollenTypeInfo": [
+                        {
+                            "code": "TREE",
+                            "indexInfo": {
+                                "value": 2,
+                                "category": "Low",
+                                "indexDescription": "Description",
+                                "color": {"red": 1, "green": 0.5},
+                            },
+                            "healthRecommendations": ["First", "Second"],
+                        },
+                        {"code": "UNKNOWN"},
+                        {"code": "GRASS"},
+                    ]
+                }
+            ]
+        },
+    )
+
+    result = await api.async_get_current_conditions(37.7749, -122.4194)
+    assert result.types == {
+        "tree": {
+            "value": 2,
+            "category": "Low",
+            "index_description": "Description",
+            "color": "#ff8000",
+            "health_recommendations": "First; Second",
+        },
+        "grass": {
+            "value": None,
+            "category": None,
+            "index_description": None,
+            "color": None,
+            "health_recommendations": "",
+        },
+    }
