@@ -1,6 +1,5 @@
 """Creates the sensor entities for Google Pollen."""
 
-import logging
 from collections.abc import Callable
 from dataclasses import dataclass
 
@@ -21,7 +20,6 @@ from .const import DOMAIN
 from .coordinator import GooglePollenConfigEntry, GooglePollenUpdateCoordinator
 from .google_pollen_api import PollenCurrentConditionsData
 
-_LOGGER = logging.getLogger(__name__)
 PARALLEL_UPDATES = 0
 
 _POLLEN_TYPES = ("tree", "grass", "weed")
@@ -80,7 +78,7 @@ def _per_type_sensors() -> tuple[PollenSensorEntityDescription, ...]:
     return tuple(sensors)
 
 
-POLLEN_SENSOR_TYPES: tuple[PollenSensorEntityDescription, ...] = (*_per_type_sensors(),)
+POLLEN_SENSOR_TYPES: tuple[PollenSensorEntityDescription, ...] = _per_type_sensors()
 
 
 async def async_setup_entry(
@@ -93,7 +91,6 @@ async def async_setup_entry(
 
     for subentry_id, subentry in entry.subentries.items():
         coordinator: GooglePollenUpdateCoordinator = coordinators[subentry_id]
-        _LOGGER.debug("subentry.data: %s", subentry.data)
         async_add_entities(
             (
                 PollenSensorEntity(coordinator, description, subentry_id, subentry)
