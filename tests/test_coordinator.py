@@ -1,5 +1,8 @@
 """Test the Google Pollen coordinator."""
 
+from unittest.mock import AsyncMock, MagicMock
+
+import aiohttp
 import pytest
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ConfigEntryAuthFailed
@@ -7,6 +10,7 @@ from homeassistant.helpers.update_coordinator import UpdateFailed
 
 from custom_components.google_pollen.coordinator import GooglePollenUpdateCoordinator
 from custom_components.google_pollen.google_pollen_api import (
+    GooglePollenApi,
     GooglePollenApiError,
     GooglePollenAuthError,
 )
@@ -62,6 +66,34 @@ async def test_coordinator_update_failed(
         await hass.async_block_till_done()
         if coordinator.last_exception:
             raise coordinator.last_exception
+
+
+async def test_coordinator_malformed_response(
+    hass: HomeAssistant,
+    mock_config_entry_data: dict,
+    mock_subentry_data: dict,
+) -> None:
+    """Malformed upstream data produces a failed coordinator refresh."""
+    from tests.conftest import create_mock_entry_with_subentry
+
+    entry, subentry_id = create_mock_entry_with_subentry(
+        hass, mock_config_entry_data, mock_subentry_data
+    )
+    response = MagicMock(status=200)
+    response.json = AsyncMock(return_value={"dailyInfo": [None]})
+    session = MagicMock(spec=aiohttp.ClientSession)
+    session.get.return_value.__aenter__ = AsyncMock(return_value=response)
+    session.get.return_value.__aexit__ = AsyncMock(return_value=None)
+    coordinator = GooglePollenUpdateCoordinator(
+        hass, entry, subentry_id, GooglePollenApi(session, "secret_api_key")
+    )
+
+    await coordinator.async_refresh()
+
+    assert not coordinator.last_update_success
+    assert isinstance(coordinator.last_exception, UpdateFailed)
+    assert isinstance(coordinator.last_exception.__cause__, GooglePollenApiError)
+    assert "secret_api_key" not in str(coordinator.last_exception.__cause__)
 
 
 async def test_coordinator_interval_update(
